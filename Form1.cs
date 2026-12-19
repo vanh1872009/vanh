@@ -31,6 +31,7 @@ namespace RobloxAccountManager
         private Mutex? _singletonMutex;
         private EventWaitHandle? _singletonEvent;
         private bool _isLaunchingBatch = false;
+        private bool _isRefreshingGrid = false;
 
         private DataGridView _grid = null!;
         private TextBox _txtName = null!;
@@ -44,6 +45,12 @@ namespace RobloxAccountManager
 
         public Form1()
         {
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (_, args) =>
+            {
+                SetStatus($"Đã bỏ qua lỗi giao diện: {args.Exception.Message}", Color.DarkOrange);
+            };
+
             InitializeUi();
             SetupTray();
             EnableMultiInstance();
@@ -104,7 +111,13 @@ namespace RobloxAccountManager
             _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Sub-Place ID", DataPropertyName = "SubPlaceId", Width = 135, ReadOnly = true });
             _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "JobId", DataPropertyName = "JobId", Width = 165, ReadOnly = true });
 
-            _grid.SelectionChanged += (_, _) => FillInputsFromSelected();
+            _grid.SelectionChanged += (_, _) =>
+            {
+                if (!_isRefreshingGrid)
+                {
+                    FillInputsFromSelected();
+                }
+            };
             _grid.CurrentCellDirtyStateChanged += (_, _) =>
             {
                 if (_grid.IsCurrentCellDirty)
@@ -114,14 +127,16 @@ namespace RobloxAccountManager
             };
             _grid.CellValueChanged += (_, e) =>
             {
-                if (e.ColumnIndex == 0 && e.RowIndex >= 0)
+                if (!_isRefreshingGrid && e.ColumnIndex == 0 && e.RowIndex >= 0 && e.RowIndex < _accounts.Count)
                 {
                     SaveAccountsToDisk();
                 }
             };
             _grid.CellFormatting += (_, e) =>
             {
-                if (_grid.Columns[e.ColumnIndex].DataPropertyName == "Password" && e.Value != null)
+                if (e.RowIndex >= 0 &&
+                    _grid.Columns[e.ColumnIndex].DataPropertyName == "Password" &&
+                    e.Value != null)
                 {
                     string val = e.Value.ToString() ?? "";
                     e.Value = val.Length > 0 ? new string('•', Math.Min(val.Length, 10)) : "";
@@ -324,13 +339,28 @@ namespace RobloxAccountManager
 
         private void RefreshGrid()
         {
-            _grid.DataSource = null;
-            _grid.DataSource = _accounts;
+            _isRefreshingGrid = true;
+            try
+            {
+                _grid.ClearSelection();
+                _grid.DataSource = null;
+                _grid.DataSource = _accounts.ToList();
+            }
+            finally
+            {
+                _isRefreshingGrid = false;
+            }
         }
 
         private void FillInputsFromSelected()
         {
-            if (_grid.CurrentRow?.DataBoundItem is not RobloxAccountItem item) return;
+            if (_grid.CurrentRow == null ||
+                _grid.CurrentRow.Index < 0 ||
+                _grid.CurrentRow.DataBoundItem is not RobloxAccountItem item)
+            {
+                return;
+            }
+
             _txtName.Text = item.Name;
             _txtUsername.Text = item.Username;
             _txtPassword.Text = item.Password;
@@ -375,8 +405,14 @@ namespace RobloxAccountManager
 
         private void DeleteSelectedAccount()
         {
-            if (_grid.CurrentRow?.DataBoundItem is not RobloxAccountItem item) return;
-            _accounts.Remove(item);
+            if (_grid.CurrentRow == null ||
+                _grid.CurrentRow.Index < 0 ||
+                _grid.CurrentRow.DataBoundItem is not RobloxAccountItem item)
+            {
+                return;
+            }
+
+            _accounts.RemoveAll(a => string.Equals(a.Name, item.Name, StringComparison.OrdinalIgnoreCase));
             SaveAccountsToDisk();
             RefreshGrid();
             SetStatus($"Đã xóa tài khoản '{item.Name}'.", Color.DarkOrange);
@@ -391,7 +427,10 @@ namespace RobloxAccountManager
             }
 
             List<RobloxAccountItem> targets = _accounts.Where(a => a.Selected).ToList();
-            if (targets.Count == 0 && _grid.CurrentRow?.DataBoundItem is RobloxAccountItem current)
+            if (targets.Count == 0 &&
+                _grid.CurrentRow != null &&
+                _grid.CurrentRow.Index >= 0 &&
+                _grid.CurrentRow.DataBoundItem is RobloxAccountItem current)
             {
                 targets.Add(current);
             }
@@ -444,7 +483,6 @@ namespace RobloxAccountManager
                 Clipboard.SetText(acc.Username.Trim());
             }
 
-            // Mỗi tài khoản có thư mục profile riêng cố định theo tên acc để giữ phiên đăng nhập riêng biệt
             string safeFolder = string.Concat(acc.Name.Select(ch => Path.GetInvalidFileNameChars().Contains(ch) ? '_' : ch));
             if (string.IsNullOrWhiteSpace(safeFolder)) safeFolder = $"acc_{index}";
 
