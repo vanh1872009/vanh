@@ -17,6 +17,24 @@ jobs:
           dotnet new winforms -n RobloxManagerApp --force
           Remove-Item -Path "RobloxManagerApp\Form1.Designer.cs" -Force -ErrorAction SilentlyContinue
           Copy-Item -Path "Form1.cs" -Destination "RobloxManagerApp\Form1.cs" -Force
+          @'
+          using System;
+          using System.Windows.Forms;
+          using RobloxAccountManager;
+
+          namespace RobloxManagerApp
+          {
+              internal static class Program
+              {
+                  [STAThread]
+                  static void Main()
+                  {
+                      ApplicationConfiguration.Initialize();
+                      Application.Run(new Form1());
+                  }
+              }
+          }
+          '@ | Set-Content -Path "RobloxManagerApp\Program.cs" -Encoding UTF8
           dotnet publish "RobloxManagerApp\RobloxManagerApp.csproj" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o "dist"
       - uses: actions/upload-artifact@v4
         with:
