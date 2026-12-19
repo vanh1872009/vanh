@@ -30,7 +30,8 @@ namespace RobloxAccountManager
         private List<RobloxAccountItem> _accounts = new();
         private Mutex? _singletonMutex;
         private EventWaitHandle? _singletonEvent;
-        private bool _isLaunchingBatch = false;
+        private CancellationTokenSource? _launchCts;
+        private int _lastLaunchTick = 0;
         private bool _isRefreshingGrid = false;
         private bool _showPassword = false;
 
@@ -44,6 +45,9 @@ namespace RobloxAccountManager
         private TextBox _txtJobId = null!;
         private NumericUpDown _numDelay = null!;
         private Button _btnTogglePass = null!;
+        private Button _btnLaunchMain = null!;
+        private Button _btnLaunchSub = null!;
+        private Button _btnStopLaunch = null!;
         private Label _lblStatus = null!;
         private Label _lblMultiStatus = null!;
         private NotifyIcon _trayIcon = null!;
@@ -57,6 +61,7 @@ namespace RobloxAccountManager
         private readonly Color _accentGreen = Color.FromArgb(46, 160, 67);
         private readonly Color _accentBlue = Color.FromArgb(33, 136, 255);
         private readonly Color _accentRed = Color.FromArgb(218, 54, 51);
+        private readonly Color _accentAmber = Color.FromArgb(180, 110, 20);
         private readonly Color _accentGray = Color.FromArgb(58, 64, 78);
 
         public Form1()
@@ -105,8 +110,8 @@ namespace RobloxAccountManager
         private void InitializeUi()
         {
             Text = "Roblox Player Multi-Account Launcher";
-            Size = new Size(1060, 660);
-            MinimumSize = new Size(960, 620);
+            Size = new Size(1080, 660);
+            MinimumSize = new Size(980, 620);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = _bgMain;
             ForeColor = _fgText;
@@ -137,7 +142,7 @@ namespace RobloxAccountManager
                 ForeColor = _fgMuted,
                 AutoSize = true,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(760, 17)
+                Location = new Point(780, 17)
             };
             headerPanel.Controls.Add(lblTitle);
             headerPanel.Controls.Add(_lblMultiStatus);
@@ -153,7 +158,7 @@ namespace RobloxAccountManager
             _grid = new DataGridView
             {
                 Location = new Point(14, 14),
-                Size = new Size(1014, 270),
+                Size = new Size(1034, 270),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom,
                 BackgroundColor = _bgPanel,
                 BorderStyle = BorderStyle.None,
@@ -237,7 +242,7 @@ namespace RobloxAccountManager
             var cardEditor = new Panel
             {
                 Location = new Point(14, 4),
-                Size = new Size(1014, 134),
+                Size = new Size(1034, 134),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 BackColor = _bgPanel
             };
@@ -255,20 +260,20 @@ namespace RobloxAccountManager
                 _btnTogglePass.Text = _showPassword ? "Ẩn" : "Hiện";
             };
 
-            var btnCopyUser = CreateStyledButton("Copy User", new Point(756, 34), new Size(118, 28), _accentGray);
+            var btnCopyUser = CreateStyledButton("Copy User", new Point(756, 34), new Size(124, 28), _accentGray);
             btnCopyUser.Click += (_, _) => CopyToClipboard(_txtUsername.Text, "Tên đăng nhập");
 
-            var btnCopyPass = CreateStyledButton("Copy Pass", new Point(882, 34), new Size(116, 28), _accentGray);
+            var btnCopyPass = CreateStyledButton("Copy Pass", new Point(888, 34), new Size(130, 28), _accentGray);
             btnCopyPass.Click += (_, _) => CopyToClipboard(_txtPassword.Text, "Mật khẩu");
 
             _txtMainPlace = AddStyledInput(cardEditor, "Main PlaceId (Game chính)", 16, 72, 210);
             _txtSubPlace = AddStyledInput(cardEditor, "Sub-Place ID (Map nhỏ)", 242, 72, 230);
             _txtJobId = AddStyledInput(cardEditor, "JobId (tùy chọn)", 488, 72, 254);
 
-            var btnSaveAcc = CreateStyledButton("Lưu / Cập nhật Acc", new Point(756, 92), new Size(146, 30), _accentBlue);
+            var btnSaveAcc = CreateStyledButton("Lưu / Cập nhật Acc", new Point(756, 92), new Size(154, 30), _accentBlue);
             btnSaveAcc.Click += (_, _) => SaveOrUpdateAccount();
 
-            var btnDeleteAcc = CreateStyledButton("Xóa Acc", new Point(910, 92), new Size(88, 30), _accentRed);
+            var btnDeleteAcc = CreateStyledButton("Xóa Acc", new Point(918, 92), new Size(100, 30), _accentRed);
             btnDeleteAcc.Click += (_, _) => DeleteSelectedAccount();
 
             cardEditor.Controls.AddRange(new Control[] { _btnTogglePass, btnCopyUser, btnCopyPass, btnSaveAcc, btnDeleteAcc });
@@ -277,30 +282,35 @@ namespace RobloxAccountManager
             var cardActions = new Panel
             {
                 Location = new Point(14, 148),
-                Size = new Size(1014, 62),
+                Size = new Size(1034, 62),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 BackColor = _bgPanel
             };
 
-            var btnLaunchMain = CreateStyledButton("▶ Khởi chạy Main", new Point(16, 10), new Size(180, 42), _accentGreen);
-            btnLaunchMain.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-            btnLaunchMain.Click += async (_, _) => await LaunchSelectedAccountsDirectAsync(useSubPlace: false);
+            _btnLaunchMain = CreateStyledButton("▶ Khởi chạy Main", new Point(14, 10), new Size(165, 42), _accentGreen);
+            _btnLaunchMain.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            _btnLaunchMain.Click += (_, _) => StartBatchLaunch(useSubPlace: false);
 
-            var btnLaunchSub = CreateStyledButton("▶ Khởi chạy Map nhỏ", new Point(204, 10), new Size(190, 42), _accentBlue);
-            btnLaunchSub.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
-            btnLaunchSub.Click += async (_, _) => await LaunchSelectedAccountsDirectAsync(useSubPlace: true);
+            _btnLaunchSub = CreateStyledButton("▶ Khởi chạy Map nhỏ", new Point(185, 10), new Size(175, 42), _accentBlue);
+            _btnLaunchSub.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            _btnLaunchSub.Click += (_, _) => StartBatchLaunch(useSubPlace: true);
+
+            _btnStopLaunch = CreateStyledButton("■ Dừng", new Point(366, 10), new Size(76, 42), _accentAmber);
+            _btnStopLaunch.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            _btnStopLaunch.Enabled = false;
+            _btnStopLaunch.Click += (_, _) => StopBatchLaunch();
 
             var lblDelay = new Label
             {
-                Text = "Độ trễ (giây):",
+                Text = "Trễ (s):",
                 ForeColor = _fgMuted,
                 AutoSize = true,
-                Location = new Point(408, 22)
+                Location = new Point(450, 22)
             };
             _numDelay = new NumericUpDown
             {
-                Location = new Point(496, 18),
-                Size = new Size(56, 28),
+                Location = new Point(500, 18),
+                Size = new Size(54, 28),
                 Minimum = 1,
                 Maximum = 20,
                 DecimalPlaces = 1,
@@ -310,21 +320,21 @@ namespace RobloxAccountManager
                 ForeColor = _fgText
             };
 
-            var btnSelectAll = CreateStyledButton("Chọn tất cả", new Point(568, 12), new Size(96, 38), _accentGray);
+            var btnSelectAll = CreateStyledButton("Chọn tất cả", new Point(564, 12), new Size(96, 38), _accentGray);
             btnSelectAll.Click += (_, _) => SetAllSelected(true);
 
-            var btnUnselectAll = CreateStyledButton("Bỏ chọn", new Point(670, 12), new Size(78, 38), _accentGray);
+            var btnUnselectAll = CreateStyledButton("Bỏ chọn", new Point(666, 12), new Size(78, 38), _accentGray);
             btnUnselectAll.Click += (_, _) => SetAllSelected(false);
 
-            var btnToggleRoblox = CreateStyledButton("Ẩn/Hiện Roblox", new Point(754, 12), new Size(116, 38), _accentGray);
+            var btnToggleRoblox = CreateStyledButton("Ẩn/Hiện Roblox", new Point(750, 12), new Size(116, 38), _accentGray);
             btnToggleRoblox.Click += (_, _) => ToggleRobloxWindows();
 
-            var btnHideApp = CreateStyledButton("Thu xuống Tray", new Point(876, 12), new Size(122, 38), _accentGray);
+            var btnHideApp = CreateStyledButton("Thu xuống Tray", new Point(872, 12), new Size(146, 38), _accentGray);
             btnHideApp.Click += (_, _) => HideToTray();
 
             cardActions.Controls.AddRange(new Control[]
             {
-                btnLaunchMain, btnLaunchSub, lblDelay, _numDelay,
+                _btnLaunchMain, _btnLaunchSub, _btnStopLaunch, lblDelay, _numDelay,
                 btnSelectAll, btnUnselectAll, btnToggleRoblox, btnHideApp
             });
 
@@ -332,7 +342,7 @@ namespace RobloxAccountManager
             var statusPanel = new Panel
             {
                 Location = new Point(14, 218),
-                Size = new Size(1014, 48),
+                Size = new Size(1034, 48),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 BackColor = Color.FromArgb(20, 22, 27)
             };
@@ -340,14 +350,14 @@ namespace RobloxAccountManager
             _lblStatus = new Label
             {
                 Location = new Point(12, 6),
-                Size = new Size(880, 36),
+                Size = new Size(900, 36),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 ForeColor = _fgMuted,
                 TextAlign = ContentAlignment.MiddleLeft,
                 Text = "Sẵn sàng."
             };
 
-            var btnOpenFolder = CreateStyledButton("Thư mục App", new Point(900, 10), new Size(102, 28), _accentGray);
+            var btnOpenFolder = CreateStyledButton("Thư mục App", new Point(920, 10), new Size(102, 28), _accentGray);
             btnOpenFolder.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnOpenFolder.Click += (_, _) =>
             {
@@ -417,8 +427,22 @@ namespace RobloxAccountManager
                 SetStatus($"Chưa có {label} để copy.", Color.FromArgb(251, 191, 36));
                 return;
             }
-            Clipboard.SetText(text);
+            SetClipboardSafe(text);
             SetStatus($"Đã copy {label} (bấm Ctrl+V để dán vào Roblox Player).", Color.FromArgb(74, 222, 128));
+        }
+
+        private void SetClipboardSafe(string text)
+        {
+            try
+            {
+                if (InvokeRequired)
+                {
+                    Invoke(() => SetClipboardSafe(text));
+                    return;
+                }
+                Clipboard.SetText(text);
+            }
+            catch { }
         }
 
         private void SetAllSelected(bool selected)
@@ -438,6 +462,7 @@ namespace RobloxAccountManager
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Thoát hẳn", null, (_, _) =>
             {
+                StopBatchLaunch();
                 _trayIcon.Visible = false;
                 Application.Exit();
             });
@@ -603,12 +628,16 @@ namespace RobloxAccountManager
             SetStatus($"Đã xóa tài khoản '{item.Name}'.", Color.FromArgb(251, 191, 36));
         }
 
-        private async Task LaunchSelectedAccountsDirectAsync(bool useSubPlace)
+        private void StartBatchLaunch(bool useSubPlace)
         {
-            if (_isLaunchingBatch)
+            // Chống bấm nhầm 2 cái liên tiếp trong < 400ms
+            int now = Environment.TickCount;
+            if (unchecked(now - _lastLaunchTick) < 400) return;
+            _lastLaunchTick = now;
+
+            if (_grid.IsCurrentCellDirty)
             {
-                SetStatus("Đang mở lần lượt các cửa sổ Roblox Player, vui lòng đợi...", Color.FromArgb(251, 191, 36));
-                return;
+                _grid.CommitEdit(DataGridViewDataErrorContexts.Commit);
             }
 
             List<RobloxAccountItem> targets = _accounts.Where(a => a.Selected).ToList();
@@ -626,27 +655,68 @@ namespace RobloxAccountManager
                 return;
             }
 
+            // Nếu đang chạy dở thì hủy lượt cũ và chạy lượt mới ngay, không khóa cứng nút
+            StopBatchLaunch();
+            _launchCts = new CancellationTokenSource();
+            var token = _launchCts.Token;
             int delayMs = (int)(_numDelay.Value * 1000);
-            _isLaunchingBatch = true;
-            try
+
+            _btnStopLaunch.Enabled = true;
+            SetStatus($"Bắt đầu khởi chạy {targets.Count} tài khoản...", Color.FromArgb(96, 165, 250));
+
+            _ = Task.Run(async () =>
             {
-                string? robloxExe = FindRobloxPlayerExe();
-
-                for (int i = 0; i < targets.Count; i++)
+                try
                 {
-                    var acc = targets[i];
-                    LaunchSingleDirectClient(acc, useSubPlace, robloxExe, i + 1, targets.Count);
+                    string? robloxExe = FindRobloxPlayerExe();
 
-                    if (i < targets.Count - 1)
+                    for (int i = 0; i < targets.Count; i++)
                     {
-                        await Task.Delay(delayMs);
+                        token.ThrowIfCancellationRequested();
+                        var acc = targets[i];
+                        LaunchSingleDirectClient(acc, useSubPlace, robloxExe, i + 1, targets.Count);
+
+                        if (i < targets.Count - 1)
+                        {
+                            await Task.Delay(delayMs, token);
+                        }
+                    }
+
+                    if (!token.IsCancellationRequested)
+                    {
+                        SetStatus($"Hoàn tất mở {targets.Count} tài khoản trên Roblox Player.", Color.FromArgb(74, 222, 128));
                     }
                 }
-            }
-            finally
+                catch (OperationCanceledException)
+                {
+                    SetStatus("Đã dừng lượt khởi chạy.", Color.FromArgb(251, 191, 36));
+                }
+                finally
+                {
+                    SetStopButtonEnabled(false);
+                }
+            }, token);
+        }
+
+        private void StopBatchLaunch()
+        {
+            if (_launchCts != null)
             {
-                _isLaunchingBatch = false;
+                _launchCts.Cancel();
+                _launchCts.Dispose();
+                _launchCts = null;
             }
+            SetStopButtonEnabled(false);
+        }
+
+        private void SetStopButtonEnabled(bool enabled)
+        {
+            if (InvokeRequired)
+            {
+                Invoke(() => SetStopButtonEnabled(enabled));
+                return;
+            }
+            _btnStopLaunch.Enabled = enabled;
         }
 
         private void LaunchSingleDirectClient(RobloxAccountItem acc, bool useSubPlace, string? robloxExe, int index, int total)
@@ -657,7 +727,7 @@ namespace RobloxAccountManager
 
             if (!string.IsNullOrWhiteSpace(acc.Username))
             {
-                Clipboard.SetText(acc.Username.Trim());
+                SetClipboardSafe(acc.Username.Trim());
             }
 
             try
@@ -725,6 +795,7 @@ namespace RobloxAccountManager
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            StopBatchLaunch();
             _singletonMutex?.ReleaseMutex();
             _singletonMutex?.Dispose();
             _singletonEvent?.Dispose();
