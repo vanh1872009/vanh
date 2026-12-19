@@ -13,11 +13,11 @@ namespace RobloxAccountManager
     public class RobloxAccountItem
     {
         public string Name { get; set; } = "";
-        public string Note { get; set; } = "";
+        public string Username { get; set; } = "";
+        public string Password { get; set; } = "";
         public string MainPlaceId { get; set; } = "";
         public string SubPlaceId { get; set; } = "";
         public string JobId { get; set; } = "";
-        public string Cookie { get; set; } = "";
     }
 
     public partial class Form1 : Form
@@ -31,11 +31,11 @@ namespace RobloxAccountManager
 
         private DataGridView _grid = null!;
         private TextBox _txtName = null!;
-        private TextBox _txtNote = null!;
+        private TextBox _txtUsername = null!;
+        private TextBox _txtPassword = null!;
         private TextBox _txtMainPlace = null!;
         private TextBox _txtSubPlace = null!;
         private TextBox _txtJobId = null!;
-        private TextBox _txtCookie = null!;
         private NotifyIcon _trayIcon = null!;
         private Label _lblStatus = null!;
 
@@ -57,11 +57,11 @@ namespace RobloxAccountManager
 
                 if (createdMutex && createdEvent)
                 {
-                    SetStatus("Đa cửa sổ Roblox: ĐANG BẬT (giữ mutex/event thành công).", Color.DarkGreen);
+                    SetStatus("Đa cửa sổ Roblox: ĐANG BẬT (có thể mở nhiều tab Roblox cùng lúc).", Color.DarkGreen);
                 }
                 else
                 {
-                    SetStatus("Đa cửa sổ Roblox: Cảnh báo - hãy đóng Roblox trước khi mở app nếu bị trùng lock.", Color.DarkOrange);
+                    SetStatus("Cảnh báo: Hãy đóng hết Roblox đang mở trước khi bật app để mở nhiều tab không bị lỗi.", Color.DarkOrange);
                 }
             }
             catch (Exception ex)
@@ -72,14 +72,14 @@ namespace RobloxAccountManager
 
         private void InitializeUi()
         {
-            Text = "Roblox Multi-Account & Sub-Place Launcher";
-            Size = new Size(980, 600);
+            Text = "Roblox Multi-Account Launcher (Ẩn danh từng phiên)";
+            Size = new Size(980, 590);
             StartPosition = FormStartPosition.CenterScreen;
 
             _grid = new DataGridView
             {
                 Location = new Point(15, 15),
-                Size = new Size(935, 280),
+                Size = new Size(935, 270),
                 AutoGenerateColumns = false,
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 MultiSelect = false,
@@ -87,72 +87,89 @@ namespace RobloxAccountManager
                 ReadOnly = true
             };
 
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Tên Acc", DataPropertyName = "Name", Width = 160 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Ghi chú", DataPropertyName = "Note", Width = 170 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Main PlaceId", DataPropertyName = "MainPlaceId", Width = 140 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Sub-Place / Map nhỏ ID", DataPropertyName = "SubPlaceId", Width = 170 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "JobId (Server)", DataPropertyName = "JobId", Width = 200 });
+            _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Tên gợi nhớ", DataPropertyName = "Name", Width = 150 });
+            _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Tên đăng nhập", DataPropertyName = "Username", Width = 170 });
+            _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Mật khẩu", DataPropertyName = "Password", Width = 130 });
+            _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Main PlaceId", DataPropertyName = "MainPlaceId", Width = 130 });
+            _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Sub-Place ID", DataPropertyName = "SubPlaceId", Width = 130 });
+            _grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "JobId", DataPropertyName = "JobId", Width = 170 });
             _grid.SelectionChanged += (_, _) => FillInputsFromSelected();
 
-            int y = 310;
-            _txtName = AddLabeledBox("Tên acc:", 15, y, 180);
-            _txtNote = AddLabeledBox("Ghi chú:", 210, y, 180);
-            _txtMainPlace = AddLabeledBox("Main PlaceId:", 405, y, 160);
-            _txtSubPlace = AddLabeledBox("Map nhỏ (SubPlaceId):", 580, y, 175);
-            _txtJobId = AddLabeledBox("JobId (tùy chọn):", 770, y, 180);
+            // Ẩn mật khẩu hiển thị trên bảng DataGridView
+            _grid.CellFormatting += (_, e) =>
+            {
+                if (_grid.Columns[e.ColumnIndex].DataPropertyName == "Password" && e.Value != null)
+                {
+                    string val = e.Value.ToString() ?? "";
+                    e.Value = val.Length > 0 ? new string('•', Math.Min(val.Length, 10)) : "";
+                }
+            };
 
-            int y2 = 365;
-            _txtCookie = AddLabeledBox("Cookie (.ROBLOSECURITY - tùy chọn):", 15, y2, 620);
-            _txtCookie.UseSystemPasswordChar = true;
+            int y1 = 300;
+            _txtName = AddLabeledBox("Tên gợi nhớ (VD: Acc 1):", 15, y1, 210);
+            _txtUsername = AddLabeledBox("Tên đăng nhập Roblox:", 240, y1, 230);
+            _txtPassword = AddLabeledBox("Mật khẩu:", 485, y1, 220);
+            _txtPassword.UseSystemPasswordChar = true;
 
-            var btnSaveAcc = new Button { Text = "Lưu / Cập nhật Acc", Location = new Point(650, y2 + 18), Size = new Size(145, 32) };
+            var btnCopyUser = new Button { Text = "Copy User", Location = new Point(720, y1 + 19), Size = new Size(105, 28) };
+            btnCopyUser.Click += (_, _) => CopyToClipboard(_txtUsername.Text, "Tên đăng nhập");
+
+            var btnCopyPass = new Button { Text = "Copy Pass", Location = new Point(835, y1 + 19), Size = new Size(115, 28) };
+            btnCopyPass.Click += (_, _) => CopyToClipboard(_txtPassword.Text, "Mật khẩu");
+
+            int y2 = 360;
+            _txtMainPlace = AddLabeledBox("Main PlaceId (Game chính):", 15, y2, 210);
+            _txtSubPlace = AddLabeledBox("Sub-Place ID (Map nhỏ):", 240, y2, 230);
+            _txtJobId = AddLabeledBox("JobId (tùy chọn):", 485, y2, 220);
+
+            var btnSaveAcc = new Button { Text = "Lưu / Cập nhật Acc", Location = new Point(720, y2 + 18), Size = new Size(125, 32) };
             btnSaveAcc.Click += (_, _) => SaveOrUpdateAccount();
 
-            var btnDeleteAcc = new Button { Text = "Xóa Acc", Location = new Point(805, y2 + 18), Size = new Size(145, 32) };
+            var btnDeleteAcc = new Button { Text = "Xóa Acc", Location = new Point(855, y2 + 18), Size = new Size(95, 32) };
             btnDeleteAcc.Click += (_, _) => DeleteSelectedAccount();
 
-            int y3 = 430;
-            var btnLaunchMain = new Button
+            int y3 = 425;
+            var btnLaunchFresh = new Button
             {
-                Text = "Bật Acc -> Vào Game (Main)",
+                Text = "Khởi chạy (Tab sạch chưa đăng nhập)",
                 Location = new Point(15, y3),
-                Size = new Size(210, 42),
+                Size = new Size(255, 44),
                 BackColor = Color.FromArgb(46, 125, 50),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat
             };
-            btnLaunchMain.Click += (_, _) => LaunchSelectedAccount(useSubPlace: false);
+            btnLaunchFresh.Click += (_, _) => LaunchFreshSession(useSubPlace: false);
 
             var btnLaunchSub = new Button
             {
-                Text = "Bật Acc -> Vào Map nhỏ (SubPlace)",
-                Location = new Point(235, y3),
-                Size = new Size(235, 42),
+                Text = "Khởi chạy -> Map nhỏ (SubPlace)",
+                Location = new Point(280, y3),
+                Size = new Size(235, 44),
                 BackColor = Color.FromArgb(21, 101, 192),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat
             };
-            btnLaunchSub.Click += (_, _) => LaunchSelectedAccount(useSubPlace: true);
+            btnLaunchSub.Click += (_, _) => LaunchFreshSession(useSubPlace: true);
 
             var btnHideApp = new Button
             {
                 Text = "Ẩn App xuống Tray",
-                Location = new Point(485, y3),
-                Size = new Size(155, 42)
+                Location = new Point(525, y3),
+                Size = new Size(150, 44)
             };
             btnHideApp.Click += (_, _) => HideToTray();
 
             var btnToggleRobloxWindows = new Button
             {
                 Text = "Ẩn / Hiện Cửa sổ Roblox",
-                Location = new Point(650, y3),
-                Size = new Size(175, 42)
+                Location = new Point(685, y3),
+                Size = new Size(180, 44)
             };
             btnToggleRobloxWindows.Click += (_, _) => ToggleRobloxWindows();
 
             _lblStatus = new Label
             {
-                Location = new Point(15, 490),
+                Location = new Point(15, 485),
                 Size = new Size(935, 55),
                 Font = new Font("Segoe UI", 9.5F),
                 Text = "Sẵn sàng."
@@ -160,8 +177,8 @@ namespace RobloxAccountManager
 
             Controls.AddRange(new Control[]
             {
-                _grid, btnSaveAcc, btnDeleteAcc,
-                btnLaunchMain, btnLaunchSub, btnHideApp, btnToggleRobloxWindows,
+                _grid, btnCopyUser, btnCopyPass, btnSaveAcc, btnDeleteAcc,
+                btnLaunchFresh, btnLaunchSub, btnHideApp, btnToggleRobloxWindows,
                 _lblStatus
             });
         }
@@ -173,6 +190,17 @@ namespace RobloxAccountManager
             Controls.Add(lbl);
             Controls.Add(txt);
             return txt;
+        }
+
+        private void CopyToClipboard(string text, string label)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                SetStatus($"Chưa có {label} để copy.", Color.DarkOrange);
+                return;
+            }
+            Clipboard.SetText(text);
+            SetStatus($"Đã copy {label} vào bộ nhớ tạm (bấm Ctrl+V để dán).", Color.DarkGreen);
         }
 
         private void SetupTray()
@@ -191,7 +219,7 @@ namespace RobloxAccountManager
             _trayIcon = new NotifyIcon
             {
                 Icon = SystemIcons.Application,
-                Text = "Roblox Account Manager (Click đúp để hiện)",
+                Text = "Roblox Multi-Account Launcher",
                 ContextMenuStrip = menu,
                 Visible = true
             };
@@ -216,14 +244,14 @@ namespace RobloxAccountManager
             var procs = Process.GetProcessesByName("RobloxPlayerBeta");
             if (procs.Length == 0)
             {
-                SetStatus("Không tìm thấy tiến trình RobloxPlayerBeta nào đang chạy.", Color.DimGray);
+                SetStatus("Không tìm thấy cửa sổ RobloxPlayerBeta nào đang chạy.", Color.DimGray);
                 return;
             }
 
             IntPtr firstHandle = procs.FirstOrDefault(p => p.MainWindowHandle != IntPtr.Zero)?.MainWindowHandle ?? IntPtr.Zero;
             if (firstHandle == IntPtr.Zero)
             {
-                SetStatus("Đã tìm thấy tiến trình Roblox nhưng chưa có cửa sổ chính.", Color.DimGray);
+                SetStatus("Đã thấy tiến trình Roblox nhưng chưa có cửa sổ chính.", Color.DimGray);
                 return;
             }
 
@@ -281,11 +309,11 @@ namespace RobloxAccountManager
         {
             if (_grid.CurrentRow?.DataBoundItem is not RobloxAccountItem item) return;
             _txtName.Text = item.Name;
-            _txtNote.Text = item.Note;
+            _txtUsername.Text = item.Username;
+            _txtPassword.Text = item.Password;
             _txtMainPlace.Text = item.MainPlaceId;
             _txtSubPlace.Text = item.SubPlaceId;
             _txtJobId.Text = item.JobId;
-            _txtCookie.Text = item.Cookie;
         }
 
         private void SaveOrUpdateAccount()
@@ -293,7 +321,7 @@ namespace RobloxAccountManager
             string name = _txtName.Text.Trim();
             if (string.IsNullOrEmpty(name))
             {
-                MessageBox.Show("Vui lòng nhập Tên acc.", "Thiếu thông tin", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Vui lòng nhập Tên gợi nhớ cho tài khoản.", "Thiếu thông tin", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
@@ -306,11 +334,11 @@ namespace RobloxAccountManager
                 _accounts.Add(existing);
             }
 
-            existing.Note = _txtNote.Text.Trim();
+            existing.Username = _txtUsername.Text.Trim();
+            existing.Password = _txtPassword.Text;
             existing.MainPlaceId = _txtMainPlace.Text.Trim();
             existing.SubPlaceId = _txtSubPlace.Text.Trim();
             existing.JobId = _txtJobId.Text.Trim();
-            existing.Cookie = _txtCookie.Text.Trim();
 
             SaveAccountsToDisk();
             RefreshGrid();
@@ -326,48 +354,76 @@ namespace RobloxAccountManager
             SetStatus($"Đã xóa tài khoản '{item.Name}'.", Color.DarkOrange);
         }
 
-        private void LaunchSelectedAccount(bool useSubPlace)
+        private void LaunchFreshSession(bool useSubPlace)
         {
-            if (_grid.CurrentRow?.DataBoundItem is not RobloxAccountItem item)
+            string placeId = useSubPlace && !string.IsNullOrWhiteSpace(_txtSubPlace.Text)
+                ? _txtSubPlace.Text.Trim()
+                : _txtMainPlace.Text.Trim();
+
+            string targetUrl = "https://www.roblox.com/login";
+            if (!string.IsNullOrWhiteSpace(placeId))
             {
-                MessageBox.Show("Hãy chọn một tài khoản trong danh sách trước.", "Chưa chọn acc", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
+                string gameUrl = $"https://www.roblox.com/games/{placeId}";
+                if (!string.IsNullOrWhiteSpace(_txtJobId.Text))
+                {
+                    gameUrl += $"?gameInstanceId={Uri.EscapeDataString(_txtJobId.Text.Trim())}";
+                }
+                // Đăng nhập xong sẽ tự chuyển thẳng tới trang game/map
+                targetUrl = $"https://www.roblox.com/login?returnUrl={Uri.EscapeDataString(gameUrl)}";
             }
 
-            string targetPlaceId = useSubPlace && !string.IsNullOrWhiteSpace(item.SubPlaceId)
-                ? item.SubPlaceId.Trim()
-                : item.MainPlaceId.Trim();
-
-            if (string.IsNullOrWhiteSpace(targetPlaceId))
+            if (!string.IsNullOrWhiteSpace(_txtUsername.Text))
             {
-                MessageBox.Show("Tài khoản này chưa có PlaceId / SubPlaceId hợp lệ.", "Thiếu PlaceId", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                Clipboard.SetText(_txtUsername.Text.Trim());
             }
 
+            // Tạo một profile tạm riêng cho mỗi lần bấm để cửa sổ trình duyệt luôn sạch (chưa đăng nhập)
+            string tempProfileDir = Path.Combine(
+                Path.GetTempPath(), "RobloxLauncherProfiles", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempProfileDir);
+
+            string? browserExe = FindChromiumBrowser();
             try
             {
-                string url = $"https://www.roblox.com/games/{targetPlaceId}";
-                if (!string.IsNullOrWhiteSpace(item.JobId))
+                if (browserExe != null)
                 {
-                    url += $"?gameInstanceId={Uri.EscapeDataString(item.JobId.Trim())}";
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = browserExe,
+                        Arguments = $"--user-data-dir=\"{tempProfileDir}\" --no-first-run --new-window \"{targetUrl}\"",
+                        UseShellExecute = false
+                    });
+                    SetStatus("Đã mở 1 cửa sổ đăng nhập SẠCH mới (đã copy sẵn Tên đăng nhập). Nhập acc/mật khẩu -> Play để vào game!", Color.DarkBlue);
                 }
-
-                Process.Start(new ProcessStartInfo
+                else
                 {
-                    FileName = url,
-                    UseShellExecute = true
-                });
-
-                string modeLabel = useSubPlace && !string.IsNullOrWhiteSpace(item.SubPlaceId)
-                    ? $"Map nhỏ ({targetPlaceId})"
-                    : $"Game chính ({targetPlaceId})";
-
-                SetStatus($"Đang mở [{item.Name}] -> {modeLabel}. Hãy đảm bảo trình duyệt đang đăng nhập đúng acc '{item.Name}'.", Color.DarkBlue);
+                    // Fallback nếu máy không có Edge/Chrome ở đường dẫn chuẩn
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = targetUrl,
+                        UseShellExecute = true
+                    });
+                    SetStatus("Đã mở trình duyệt mặc định (nên dùng Edge/Chrome để tách phiên sạch).", Color.DarkOrange);
+                }
             }
             catch (Exception ex)
             {
-                SetStatus($"Không thể mở liên kết: {ex.Message}", Color.Red);
+                SetStatus($"Không thể mở cửa sổ đăng nhập mới: {ex.Message}", Color.Red);
             }
+        }
+
+        private static string? FindChromiumBrowser()
+        {
+            string[] candidates =
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Microsoft\Edge\Application\msedge.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Microsoft\Edge\Application\msedge.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Google\Chrome\Application\chrome.exe"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Google\Chrome\Application\chrome.exe")
+            };
+
+            return candidates.FirstOrDefault(File.Exists);
         }
 
         private void SetStatus(string text, Color color)
