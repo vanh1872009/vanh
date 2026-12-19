@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -35,7 +36,6 @@ namespace RobloxAccountManager
         private bool _isRefreshingGrid = false;
         private bool _showPassword = false;
 
-        // Controls
         private DataGridView _grid = null!;
         private TextBox _txtName = null!;
         private TextBox _txtUsername = null!;
@@ -50,9 +50,8 @@ namespace RobloxAccountManager
         private Button _btnStopLaunch = null!;
         private Label _lblStatus = null!;
         private Label _lblMultiStatus = null!;
-        private NotifyIcon _trayIcon = null!;
+        private NotifyIcon? _trayIcon;
 
-        // Theme Colors (Dark Mode)
         private readonly Color _bgMain = Color.FromArgb(24, 26, 32);
         private readonly Color _bgPanel = Color.FromArgb(34, 38, 47);
         private readonly Color _bgInput = Color.FromArgb(45, 50, 62);
@@ -66,16 +65,17 @@ namespace RobloxAccountManager
 
         public Form1()
         {
-            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
-            Application.ThreadException += (_, args) =>
+            try
             {
-                SetStatus($"Đã bỏ qua lỗi giao diện: {args.Exception.Message}", Color.Gold);
-            };
-
-            InitializeUi();
-            SetupTray();
-            EnableMultiInstance();
-            LoadAccounts();
+                InitializeUi();
+                SetupTray();
+                EnableMultiInstance();
+                LoadAccounts();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Lỗi khởi tạo giao diện: {ex.Message}", "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void EnableMultiInstance()
@@ -90,20 +90,20 @@ namespace RobloxAccountManager
                 {
                     _lblMultiStatus.Text = "● ĐA CỬA SỔ: ĐANG BẬT";
                     _lblMultiStatus.ForeColor = Color.FromArgb(74, 222, 128);
-                    SetStatus("Sẵn sàng mở nhiều cửa sổ Roblox Player liên tiếp không qua trình duyệt.", _fgMuted);
+                    SetStatus("Sẵn sàng mở nhiều cửa sổ Roblox Player liên tiếp.", _fgMuted);
                 }
                 else
                 {
                     _lblMultiStatus.Text = "● ĐA CỬA SỔ: CẦN ĐÓNG ROBLOX CŨ";
                     _lblMultiStatus.ForeColor = Color.FromArgb(251, 191, 36);
-                    SetStatus("Hãy đóng hết Roblox trước khi bật app để các cửa sổ mới không bị đá nhau.", Color.FromArgb(251, 191, 36));
+                    SetStatus("Hãy đóng hết Roblox trước khi bật app để mở nhiều cửa sổ không bị đá nhau.", Color.FromArgb(251, 191, 36));
                 }
             }
             catch (Exception ex)
             {
                 _lblMultiStatus.Text = "● ĐA CỬA SỔ: LỖI";
                 _lblMultiStatus.ForeColor = Color.FromArgb(248, 113, 113);
-                SetStatus($"Lỗi khởi tạo đa cửa sổ: {ex.Message}", Color.FromArgb(248, 113, 113));
+                SetStatus($"Lỗi đa cửa sổ: {ex.Message}", Color.FromArgb(248, 113, 113));
             }
         }
 
@@ -117,7 +117,6 @@ namespace RobloxAccountManager
             ForeColor = _fgText;
             Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
 
-            // Header bar
             var headerPanel = new Panel
             {
                 Dock = DockStyle.Top,
@@ -147,14 +146,12 @@ namespace RobloxAccountManager
             headerPanel.Controls.Add(lblTitle);
             headerPanel.Controls.Add(_lblMultiStatus);
 
-            // Main container
             var mainPanel = new Panel
             {
                 Dock = DockStyle.Fill,
                 Padding = new Padding(14)
             };
 
-            // DataGridView
             _grid = new DataGridView
             {
                 Location = new Point(14, 14),
@@ -229,7 +226,6 @@ namespace RobloxAccountManager
                 }
             };
 
-            // Bottom editor & controls panel
             var bottomPanel = new Panel
             {
                 Dock = DockStyle.Bottom,
@@ -238,7 +234,6 @@ namespace RobloxAccountManager
                 Padding = new Padding(14, 6, 14, 10)
             };
 
-            // Editor Card
             var cardEditor = new Panel
             {
                 Location = new Point(14, 4),
@@ -278,7 +273,6 @@ namespace RobloxAccountManager
 
             cardEditor.Controls.AddRange(new Control[] { _btnTogglePass, btnCopyUser, btnCopyPass, btnSaveAcc, btnDeleteAcc });
 
-            // Launch Bar
             var cardActions = new Panel
             {
                 Location = new Point(14, 148),
@@ -338,7 +332,6 @@ namespace RobloxAccountManager
                 btnSelectAll, btnUnselectAll, btnToggleRoblox, btnHideApp
             });
 
-            // Status bar
             var statusPanel = new Panel
             {
                 Location = new Point(14, 218),
@@ -361,11 +354,15 @@ namespace RobloxAccountManager
             btnOpenFolder.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnOpenFolder.Click += (_, _) =>
             {
-                Process.Start(new ProcessStartInfo
+                try
                 {
-                    FileName = AppDomain.CurrentDomain.BaseDirectory,
-                    UseShellExecute = true
-                });
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = AppDomain.CurrentDomain.BaseDirectory,
+                        UseShellExecute = true
+                    });
+                }
+                catch { }
             };
 
             statusPanel.Controls.Add(_lblStatus);
@@ -455,32 +452,43 @@ namespace RobloxAccountManager
 
         private void SetupTray()
         {
-            var menu = new ContextMenuStrip();
-            menu.Items.Add("Hiện App", null, (_, _) => ShowFromTray());
-            menu.Items.Add("Ẩn App", null, (_, _) => HideToTray());
-            menu.Items.Add("Ẩn / Hiện Cửa sổ Roblox", null, (_, _) => ToggleRobloxWindows());
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Thoát hẳn", null, (_, _) =>
+            try
             {
-                StopBatchLaunch();
-                _trayIcon.Visible = false;
-                Application.Exit();
-            });
+                var menu = new ContextMenuStrip();
+                menu.Items.Add("Hiện App", null, (_, _) => ShowFromTray());
+                menu.Items.Add("Ẩn App", null, (_, _) => HideToTray());
+                menu.Items.Add("Ẩn / Hiện Cửa sổ Roblox", null, (_, _) => ToggleRobloxWindows());
+                menu.Items.Add(new ToolStripSeparator());
+                menu.Items.Add("Thoát hẳn", null, (_, _) =>
+                {
+                    StopBatchLaunch();
+                    if (_trayIcon != null) _trayIcon.Visible = false;
+                    Application.Exit();
+                });
 
-            _trayIcon = new NotifyIcon
+                _trayIcon = new NotifyIcon
+                {
+                    Icon = SystemIcons.Application,
+                    Text = "Roblox Player Multi-Account Launcher",
+                    ContextMenuStrip = menu,
+                    Visible = true
+                };
+                _trayIcon.DoubleClick += (_, _) => ShowFromTray();
+            }
+            catch
             {
-                Icon = SystemIcons.Application,
-                Text = "Roblox Player Multi-Account Launcher",
-                ContextMenuStrip = menu,
-                Visible = true
-            };
-            _trayIcon.DoubleClick += (_, _) => ShowFromTray();
+                _trayIcon = null;
+            }
         }
 
         private void HideToTray()
         {
             Hide();
-            _trayIcon.ShowBalloonTip(1500, "Roblox Manager", "App đã thu gọn xuống khay hệ thống. Nhấp đúp biểu tượng để mở lại.", ToolTipIcon.Info);
+            try
+            {
+                _trayIcon?.ShowBalloonTip(1500, "Roblox Manager", "App đã thu gọn xuống khay hệ thống. Nhấp đúp biểu tượng để mở lại.", ToolTipIcon.Info);
+            }
+            catch { }
         }
 
         private void ShowFromTray()
@@ -546,8 +554,12 @@ namespace RobloxAccountManager
 
         private void SaveAccountsToDisk()
         {
-            var options = new JsonSerializerOptions { WriteIndented = true };
-            File.WriteAllText(_storagePath, JsonSerializer.Serialize(_accounts, options));
+            try
+            {
+                var options = new JsonSerializerOptions { WriteIndented = true };
+                File.WriteAllText(_storagePath, JsonSerializer.Serialize(_accounts, options));
+            }
+            catch { }
         }
 
         private void RefreshGrid()
@@ -630,9 +642,8 @@ namespace RobloxAccountManager
 
         private void StartBatchLaunch(bool useSubPlace)
         {
-            // Chống bấm nhầm 2 cái liên tiếp trong < 400ms
             int now = Environment.TickCount;
-            if (unchecked(now - _lastLaunchTick) < 400) return;
+            if (unchecked(now - _lastLaunchTick) < 350) return;
             _lastLaunchTick = now;
 
             if (_grid.IsCurrentCellDirty)
@@ -655,7 +666,6 @@ namespace RobloxAccountManager
                 return;
             }
 
-            // Nếu đang chạy dở thì hủy lượt cũ và chạy lượt mới ngay, không khóa cứng nút
             StopBatchLaunch();
             _launchCts = new CancellationTokenSource();
             var token = _launchCts.Token;
@@ -765,7 +775,7 @@ namespace RobloxAccountManager
                     }
                     catch { }
                 }
-                SetStatus($"Không tìm thấy Roblox Player (hãy kiểm tra lại bản desktop cài trên máy).", Color.FromArgb(248, 113, 113));
+                SetStatus("Không tìm thấy Roblox Player (hãy kiểm tra lại bản desktop cài trên máy).", Color.FromArgb(248, 113, 113));
             }
         }
 
@@ -784,32 +794,41 @@ namespace RobloxAccountManager
 
         private void SetStatus(string text, Color color)
         {
-            if (InvokeRequired)
+            try
             {
-                Invoke(() => SetStatus(text, color));
-                return;
+                if (IsDisposed || Disposing) return;
+                if (InvokeRequired)
+                {
+                    Invoke(() => SetStatus(text, color));
+                    return;
+                }
+                _lblStatus.Text = text;
+                _lblStatus.ForeColor = color;
             }
-            _lblStatus.Text = text;
-            _lblStatus.ForeColor = color;
+            catch { }
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             StopBatchLaunch();
-            _singletonMutex?.ReleaseMutex();
+            try { _singletonMutex?.ReleaseMutex(); } catch { }
             _singletonMutex?.Dispose();
             _singletonEvent?.Dispose();
-            _trayIcon.Dispose();
+            if (_trayIcon != null)
+            {
+                _trayIcon.Visible = false;
+                _trayIcon.Dispose();
+            }
             base.OnFormClosing(e);
         }
 
         private const int SW_HIDE = 0;
         private const int SW_SHOW = 5;
 
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        [DllImport("user32.dll")]
         private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        [DllImport("user32.dll")]
         private static extern bool IsWindowVisible(IntPtr hWnd);
     }
 }
