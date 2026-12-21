@@ -24,7 +24,7 @@ jobs:
 
       - name: Đóng gói thành SafeRBXManager.exe
         run: |
-          pyinstaller --noconsole --onefile --collect-all customtkinter --hidden-import pystray._win32 --name "SafeRBXManager" main.py
+          pyinstaller --noconsole --onefile --collect-all customtkinter --hidden-import pystray._win32 --hidden-import win32api --hidden-import win32gui --hidden-import win32process --hidden-import win32con --name "SafeRBXManager" main.py
 
       - name: Xuất gói ứng dụng
         uses: actions/upload-artifact@v4
