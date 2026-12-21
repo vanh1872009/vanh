@@ -1,0 +1,36 @@
+name: Build SafeRBX Manager Bundle
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Tải mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Cài đặt Python 3.12 trên máy chủ GitHub
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cài đặt thư viện
+        run: |
+          python -m pip install --upgrade pip
+          pip install customtkinter requests websocket-client psutil pywin32 pillow pystray pyinstaller
+
+      - name: Đóng gói thành SafeRBXManager.exe
+        run: |
+          pyinstaller --noconsole --onefile --collect-all customtkinter --hidden-import pystray._win32 --name "SafeRBXManager" main.py
+
+      - name: Xuất gói ứng dụng
+        uses: actions/upload-artifact@v4
+        with:
+          name: SafeRBXManager-Bundle
+          path: |
+            dist/SafeRBXManager.exe
+            heartbeat.lua
+            status_example.lua
